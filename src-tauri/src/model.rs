@@ -17,7 +17,6 @@ use std::{
 };
 use tauri::{async_runtime, ipc::Channel, AppHandle, Manager};
 
-const CHAT_WORKER: &str = include_str!("../../backend/chat_worker.py");
 const WORKER_UNAVAILABLE: &str = "WORKER_UNAVAILABLE";
 const HIDDEN_PREFIXES: [(&str, &str); 3] = [
     ("<think>", "</think>"),
@@ -172,10 +171,11 @@ struct Worker {
 }
 
 impl Worker {
-    fn spawn(kind: ModelKind, pid: Arc<AtomicU32>) -> Result<Self, String> {
+    fn spawn(kind: ModelKind, pid: Arc<AtomicU32>, root: &Path) -> Result<Self, String> {
         let python = env::var_os("DUME_PYTHON").unwrap_or_else(|| "python3".into());
         let mut child = Command::new(python)
-            .args(["-u", "-c", CHAT_WORKER, kind.mode()])
+            .current_dir(root)
+            .args(["-B", "-u", "-m", "backend.chat_worker", kind.mode()])
             .env("PYTHONIOENCODING", "utf-8")
             .env("HF_HUB_OFFLINE", "1")
             .env("TRANSFORMERS_OFFLINE", "1")
@@ -258,6 +258,7 @@ pub async fn model_status(app: AppHandle, kind: ModelKind) -> Result<Option<Stri
 
 #[tauri::command]
 pub async fn load_model(app: AppHandle, kind: ModelKind, path: String) -> Result<String, String> {
+    let root = app.path().resource_dir().map_err(|_| WORKER_UNAVAILABLE.to_owned())?;
     let summaries = app.state::<SummaryState>();
     let _foreground = matches!(kind, ModelKind::Chat).then(|| summaries.prioritize());
     let loaded_path = with_worker(app.clone(), kind, move |slot, pid| {
@@ -269,7 +270,7 @@ pub async fn load_model(app: AppHandle, kind: ModelKind, path: String) -> Result
         }
         // Release the current model before loading another to cap memory usage.
         slot.take();
-        let mut worker = Worker::spawn(kind, Arc::clone(pid))?;
+        let mut worker = Worker::spawn(kind, Arc::clone(pid), &root)?;
         worker.path = worker.request(json!({ "command": "load", "path": path }))?;
         if matches!(kind, ModelKind::Embedding) {
             let key = worker.request(json!({ "command": "hd_index_key" }))?;
