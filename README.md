@@ -39,5 +39,3 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.txt
 DUME_PYTHON="$PWD/.venv/bin/python" npm run tauri dev
 ```
-
-앱에서 **설정 → 모델 설정**을 연다. 채팅만 하려면 기본 채팅 모델을 설치하고 **채팅 모델 로드**를 누른다. 다른 채팅방의 대화 요약까지 검색하려면 채팅 모델과 임베딩 모델을 모두 설치한 뒤 **모두 로드**를 누른다.
