@@ -1,8 +1,10 @@
 # DUM-E
 
-영화 《아이언맨》에서 토니 스타크가 시키는 일을 부지런히 거들던 로봇 팔 **Dumb-E**. 조금 엉성해도 정이 가는 그 작업실 조수에 영감을 받아, 맥에서 가볍게 말을 걸고 부탁을 건넬 수 있는 로컬 AI 비서 **DUM-E**를 만들었다. [영화 속 Dumb-E 소개](https://d23.com/mcu-robot-roundup/)
+영화 《아이언맨》에서 토니 스타크가 시키는 일을 부지런히 거들던 로봇 팔 **Dumb-E**. 조금 엉성해도 정이 가는 그 작업실 조수에 영감을 받아, 맥에서 가볍게 말을 걸고 부탁을 건넬 수 있는 로컬 AI 비서 **DUM-E**를 만들었다.
 
-<img width="592" height="477" alt="토니 스타크의 작업실 로봇 Dumb-E" src="https://github.com/user-attachments/assets/7da4b4d0-c6fd-4b20-a187-8c646f4b7a42" />
+<img width="592" alt="작업실에서 토니 스타크를 돕는 로봇 팔 Dumb-E" src="assets/dum-e-workshop.jpg" />
+
+<sub>사진 © Disney Enterprises, Inc. · [출처 Disney D23](https://d23.com/mcu-robot-roundup/)</sub>
 
 ## 지금 할 수 있는 일
 
