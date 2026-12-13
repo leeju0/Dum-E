@@ -33,8 +33,6 @@
 
 채팅은 Gemma 4와 MLX로 처리한다. 장기 기억에는 검색 증강 생성(RAG)을 적용해, E5로 만든 대화 요약 벡터를 HD-Bin으로 압축해 저장하고 해밍 거리로 관련 대화를 찾는다.
 
-[기억 저장과 검색 과정 · 사용 모델 · 참고 논문](TECHNOLOGY.md)
-
 ## 실행
 
 Apple Silicon Mac에서 Xcode 명령줄 도구, Rust, Node.js 24와 npm, Python 3.10 이상을 준비한다. 프로젝트 폴더에서 다음 명령을 실행한다.
