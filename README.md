@@ -11,9 +11,9 @@
 
 **Dum-E**라는 이름은 영화 《아이언맨》에서 토니 스타크가 어릴 때 만든 로봇 팔 **Dumb-E**에서 따왔다.
 
-> “Dumb-E, 이번에도 화재 안전은 네가 맡아. 내 몸에 불도 안 붙었는데 또 소화기 뿌리면 널 대학에 기증해 버릴 거야.”
+> “If you douse me again, and I’m not on fire, I’m donating you to a city college.”
 >
-> — 토니 스타크, 《아이언맨》(2008) 대사 의역
+> — 토니 스타크, [《아이언맨》(2008)](https://clip.cafe/iron-man-2008/day-11-test-37-configuration-2-0-for-lack-of-a-better-option-dummy-is-still-on-fire-safety-if-you/)
 
 <img width="500" alt="아버지의 작업실에서 직접 만든 로봇 팔 Dumb-E 옆에 앉은 어린 토니 스타크" src="assets/dum-e.webp" />
 
