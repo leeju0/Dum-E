@@ -1,32 +1,12 @@
 from contextlib import closing
 from pathlib import Path
-import re
 
-from .common import CONVERSATION_TIME_PREFIX, USER_NAME_QUERY, WorkerError
+from .common import CONVERSATION_TIME_PREFIX, WorkerError
 from .prompts.chat import build_messages, system_instruction
 
 CHAT_INPUT_TOKENS = 16384
 WEB_CONTEXT_TOKENS = 6144
 CHAT_OUTPUT_TOKENS = 4096
-CREATOR_NAME_PREFIX = re.compile(
-    r"^\s*(?:너(?:의|를)|(?:DUM-E|더미)(?:의|를))\s*(?:창조자인|제작자인|개발자인|만든)\s*"
-    r"(?=(?:나의|내|저의|제)\s*이름)",
-    re.IGNORECASE,
-)
-
-
-def previous_reply(text, assistant_name):
-    """Remove repeated opening boilerplate only from the model's recent context."""
-    body = CONVERSATION_TIME_PREFIX.sub("", text)
-    names = r"DUM-E|더미|덤이"
-    if assistant_name:
-        names += "|" + re.escape(assistant_name)
-    intro = re.compile(
-        rf"^(?:안녕하세요[.! ,]+\s*)?(?:저는\s*)?(?:{names})(?:\s*(?:AI\s*)?어시스턴트)?"
-        r"(?:입니다|예요|이에요|라고 합니다)[.!]+\s*",
-        re.IGNORECASE,
-    )
-    return intro.sub("", body) or body
 
 
 def fit_context(prompt, base_tokens, profile, memories):
@@ -91,21 +71,16 @@ def chat(runtime, messages, assistant_name, on_delta=None, memories=None, curren
         raise WorkerError("INVALID_REQUEST")
 
     messages = messages[-5:]
-    question = messages[-1]["content"]
-    own_name_question = bool(USER_NAME_QUERY.search(question))
-    if own_name_question:
-        question = CREATOR_NAME_PREFIX.sub("", question)
-        messages = [*messages[:-1], {**messages[-1], "content": question}]
     if not isinstance(current_time, str) or not current_time:
         current_time = messages[-1].get("occurredAt")
-    instruction = system_instruction(assistant_name, question, own_name_question, current_time, web)
+    instruction = system_instruction(assistant_name, current_time, web)
     if web and hasattr(runtime.tokenizer, "encode"):
         ids = runtime.tokenizer.encode(web, add_special_tokens=False)
         if len(ids) > WEB_CONTEXT_TOKENS:
             web = runtime.tokenizer.decode(ids[:WEB_CONTEXT_TOKENS])
 
     messages = [
-        {**message, "content": previous_reply(message["content"], assistant_name)}
+        {**message, "content": CONVERSATION_TIME_PREFIX.sub("", message["content"])}
         if message["role"] == "assistant" else message
         for message in messages
     ]
@@ -113,7 +88,7 @@ def chat(runtime, messages, assistant_name, on_delta=None, memories=None, curren
     def prompt(notes, profile_items):
         check_stopped()
         return runtime.encode_messages(
-            build_messages(instruction, messages, question, own_name_question, web, notes, profile_items),
+            build_messages(instruction, messages, web, notes, profile_items),
         )
 
     while True:

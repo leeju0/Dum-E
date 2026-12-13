@@ -5,8 +5,7 @@ CLASSIFY = (
     "true for current-user facts, preferences, corrections, removals, values, optional "
     "choices of method, depth, tone or format even inside a task. False for ordinary "
     "questions, greetings, quotes, third parties and hypotheticals. "
-    'Example: Just this once use bullets -> {"one_turn_only":true,"has_persona":false}. '
-    'Example: Keep using bullets from now on -> {"one_turn_only":false,"has_persona":true}.'
+    "A standing preference applies across turns. A one-time request alone has no persona signal."
 )
 
 EXTRACT = (
@@ -20,14 +19,12 @@ EXTRACT = (
     "A self-statement or standing request is explicit. "
     "An optional choice in a task is inferred. Exclude one-time exceptions. "
     "For mixed messages extract only the personal signal. A requested task alone is never "
-    "a preference: asking to organize a schedule says nothing about schedule_style. "
+    "a preference. "
     "Choose answer_format for brevity, detail, tables, lists and other response formats. "
     "Use formality for honorifics. "
     "For other standing rules use category constraint with a short stable tag, explicit basis "
     "and action add or update. For explicit removal of an existing item "
     "use its tag, explicit basis, empty text and action delete. "
-    'Example: I like examples. Find a book. -> '
-    '{"items":[{"tag":"answer_format","basis":"explicit","text":"User prefers answers with examples."}]}. '
     'For no eligible signal return {"items":[]}.'
 )
 

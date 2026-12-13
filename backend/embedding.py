@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import traceback
 
-from .common import KOREAN_PROSE, SUMMARY_CANCELLED, USER_NAME_QUERY, WorkerError
+from .common import SUMMARY_CANCELLED, WorkerError
 
 HD_BITS = 3008
 HD_CHUNK_TOKENS = 256
@@ -90,11 +90,7 @@ class EmbeddingWorker:
         if not isinstance(text, str) or not text.strip() or not isinstance(is_query, bool):
             raise WorkerError("INVALID_REQUEST")
         prefix = self.tokenizer.encode("query:" if is_query else "passage:", add_special_tokens=False).ids
-        packed = self.pack_hd_text(text, prefix, cancel_path)
-        if is_query and USER_NAME_QUERY.search(text):
-            name_lookup = "사용자가 자신의 이름을 소개했다." if KOREAN_PROSE.search(text) else "The user introduced themselves by name."
-            packed.extend(self.pack_hd_text(name_lookup, prefix, cancel_path))
-        return packed.hex()
+        return self.pack_hd_text(text, prefix, cancel_path).hex()
 
     def pack_hd_text(self, text, prefix, cancel_path):
         import numpy as np

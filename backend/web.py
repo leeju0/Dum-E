@@ -19,7 +19,8 @@ def plan_search(runtime, messages, now, cancel_path):
     query = result.get("search_query")
     if (result.get("needs_search") is not True or not isinstance(query, str)
             or not 1 <= len(query.strip()) <= 180
-            or re.search(r"[@\x00-\x1f<>]|https?://|(?:\d[- ]?){10}|(?:password|api[_ -]?key|비밀번호|sk-)", query, re.I)):
+            or "비밀번호" in query
+            or re.search(r"[@\x00-\x1f<>]|https?://|(?:\d[- ]?){10}|(?:password|api[_ -]?key|sk-)", query, re.I)):
         raise WorkerError(error)
     return query.strip()
 
