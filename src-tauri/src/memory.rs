@@ -87,7 +87,7 @@ fn system_memory() -> Option<SystemMemory> {
 }
 
 #[cfg(target_os = "macos")]
-fn model_memory(pids: [u32; 2]) -> Option<u64> {
+fn model_memory<const N: usize>(pids: [u32; N]) -> Option<u64> {
     pids.into_iter().filter(|pid| *pid != 0).try_fold(0, |total, pid| {
         let mut usage = MaybeUninit::<libc::rusage_info_v0>::zeroed();
         // RUSAGE_INFO_V0 fills a rusage_info_v0 buffer, including physical footprint.

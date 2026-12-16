@@ -1,5 +1,5 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import type { ModelKind } from "./settings";
+import { modelKinds, type ModelKind } from "./settings.ts";
 
 export type Source = { title: string; url: string; icon?: string; host?: string };
 export type Message = { role: "user" | "assistant"; content: string; sources?: Source[] };
@@ -18,6 +18,11 @@ export const defaultModels = {
     name: "Gemma 4 E2B IT MLX 4-bit",
     url: "https://huggingface.co/mlx-community/gemma-4-e2b-it-4bit",
     details: "약 3.58 GB",
+  },
+  speech: {
+    name: "Whisper Large V3 Turbo MLX 4-bit",
+    url: "https://huggingface.co/mlx-community/whisper-large-v3-turbo-4bit",
+    details: "약 464 MB",
   },
   embedding: {
     name: "multilingual-e5-small",
@@ -40,22 +45,20 @@ export function unloadModel(kind: ModelKind): Promise<void> {
   return invoke("unload_model", { kind });
 }
 
-export type ModelBatchResults<T> = Record<ModelKind, PromiseSettledResult<T>>;
-
-export async function loadAllModels(paths: Record<ModelKind, string>): Promise<ModelBatchResults<string>> {
-  const [chat, embedding] = await Promise.allSettled([
-    loadModel("chat", paths.chat),
-    loadModel("embedding", paths.embedding),
-  ]);
-  return { chat, embedding };
+async function runBatch<T>(kinds: readonly ModelKind[], run: (kind: ModelKind) => Promise<T>) {
+  const results = await Promise.allSettled(kinds.map(run));
+  const byKind: Partial<Record<ModelKind, PromiseSettledResult<T>>> = {};
+  kinds.forEach((kind, index) => { byKind[kind] = results[index]; });
+  return byKind;
 }
 
-export async function unloadAllModels(): Promise<ModelBatchResults<void>> {
-  const [chat, embedding] = await Promise.allSettled([
-    unloadModel("chat"),
-    unloadModel("embedding"),
-  ]);
-  return { chat, embedding };
+export function loadAllModels(paths: Partial<Record<ModelKind, string>>) {
+  const targets = modelKinds.filter(kind => paths[kind]?.trim());
+  return runBatch(targets, kind => loadModel(kind, paths[kind]!));
+}
+
+export function unloadAllModels() {
+  return runBatch(modelKinds, unloadModel);
 }
 
 export function generateReply(chatId: string | null, userInput: string, assistantName: string, onDelta: (text: string) => void,
@@ -94,6 +97,9 @@ export function openModelPage(kind: ModelKind): Promise<void> {
 export function modelError(error: unknown): string {
   const code = error instanceof Error ? error.message : String(error);
   const messages: Record<string, string> = {
+    INVALID_SPEECH_PATH: "음성 인식 모델 경로를 확인해 주세요. MLX Whisper 모델 폴더가 필요해요.",
+    WHISPER_UNAVAILABLE: "Whisper 실행 환경을 확인해 주세요. 프로젝트의 Python 의존성을 설치해야 해요.",
+    SPEECH_LOAD_FAILED: "음성 인식 모델을 불러오지 못했어요. MLX Whisper 설정과 가중치를 확인해 주세요.",
     INVALID_MODEL_PATH: "채팅 모델 폴더를 찾을 수 없습니다. 설정에서 경로와 모델 파일을 확인해 주세요.",
     PYTHON_UNAVAILABLE: "Python 실행 환경을 찾을 수 없습니다. 설치 안내에서 Python 경로 설정을 확인해 주세요.",
     MLX_UNAVAILABLE: "Python 환경에 MLX-LM을 설치한 뒤 다시 시도해 주세요.",

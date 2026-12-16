@@ -195,3 +195,19 @@ span.site-icon { display: grid; place-items: center; background: var(--selected)
   .new-chat, .sidebar-settings { min-height: 36px; gap: 6px; padding: 0 8px; font-size: 13px; }
   .topbar, .composer-area, .messages, .settings-content { padding-inline: 13px; }
 }
+
+.mic {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+.mic:hover:not(:disabled) { background: var(--surface); }
+.mic.active, .mic.active:hover:not(:disabled) { background: var(--accent); color: #fffaf3; }
+.voice-status { display: flex; align-items: center; gap: 6px; margin: 0 12px 8px; font-size: 12px; color: var(--accent); }
+.voice-meter { display: inline-flex; align-items: center; gap: 2px; margin-right: 5px; height: 22px; flex-shrink: 0; }
+.voice-meter i { width: 2px; height: 22px; border-radius: 2px; background: currentColor; transform: scaleY(.14); }

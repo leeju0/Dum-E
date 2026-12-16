@@ -55,7 +55,7 @@ export function MemoryStatus() {
           </span>
         </span>
       )}
-      <span className="memory-value" title="채팅과 임베딩 모델 프로세스의 실제 메모리 사용량">
+      <span className="memory-value" title="채팅, 임베딩, 음성 인식 모델 프로세스의 실제 메모리 사용량">
         모델 메모리 <strong>{modelFootprint(sample.modelBytes)}</strong>
       </span>
     </div>

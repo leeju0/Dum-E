@@ -1,7 +1,9 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { ArrowUp, ArrowUpRight, Globe, Download, LoaderCircle, LockKeyhole, Plus, Settings2, Square } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Globe, Download, LoaderCircle, LockKeyhole, Mic, Plus, Settings2, Square } from "lucide-react";
 import Markdown from "react-markdown";
+import { VoiceMeter } from "./VoiceMeter";
+import { useDictation } from "./useDictation";
 import { ChatHistory } from "./ChatHistory";
 import { ChatQueue } from "./ChatQueue";
 import { readQueue, saveQueue, type QueuedTurn } from "./queueStorage";
@@ -12,7 +14,7 @@ import { deleteChat, getChatMessages, listChats, renameChat, saveChatTurn, watch
 import type { ChatSummary } from "./chatHistoryApi";
 import { stopReply, openSource, cancelModelInstall, defaultModelInstalled, defaultModels, desktopAvailable, generateReply, getLoadedModel, installModel, loadAllModels, loadModel, modelError, openModelPage, removeDefaultModel, unloadAllModels, unloadModel } from "./model";
 import type { DownloadProgress, Message, SearchProgress, Source } from "./model";
-import { modelPathKey, readSettings, saveInstalledModelPath, saveSettings } from "./settings";
+import { canLoadModel, defaultSettings, modelKinds, modelPathKey, pendingModels, readSettings, saveInstalledModelPath, saveSettings } from "./settings";
 import type { ModelKind, Settings } from "./settings";
 
 type Screen = "chat" | "settings";
@@ -31,6 +33,7 @@ type SettingsTab = (typeof settingsTabs)[number]["id"];
 const modelLabels = {
   chat: "채팅 모델",
   embedding: "임베딩 모델",
+  speech: "음성 인식 모델",
 };
 
 function downloadTimeLabel(seconds: number | null) {
@@ -162,13 +165,14 @@ export function App() {
   }, [selectedChatId, queue]);
 
   function selectQueue(id: string | null) {
+    voice.cancel();
     setSelectedChatId(id);
     setQueue(readQueue(id));
     setEditing(null);
     setPaused(true);
   }
-  const [loadedModels, setLoadedModels] = useState<Record<ModelKind, string | null>>({ chat: null, embedding: null });
-  const [installedModels, setInstalledModels] = useState<Record<ModelKind, boolean>>({ chat: false, embedding: false });
+  const [loadedModels, setLoadedModels] = useState<Record<ModelKind, string | null>>({ chat: null, embedding: null, speech: null });
+  const [installedModels, setInstalledModels] = useState<Record<ModelKind, boolean>>({ chat: false, embedding: false, speech: false });
   const [operation, setOperation] = useState<Operation | null>(null);
   const activeReply = useRef<{ id: string; stopped: boolean } | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -200,10 +204,16 @@ export function App() {
   const queueMode = processing || queue.length > 0;
   const composerLocked = busy && !processing;
   const loadedPath = loadedModels.chat;
+  const voice = useDictation(setInput, setError, submitText);
+  const dictating = voice.phase !== "idle";
+  const micLabel = voice.phase === "starting" ? "마이크 시작 취소"
+    : voice.phase === "finishing" ? "음성 인식 마무리 중"
+    : dictating ? "녹음 종료" : loadedModels.speech ? "음성 입력" : "음성 인식 모델 설정 열기";
+  const pending = pendingModels(draft, loadedModels, installedModels);
 
   useEffect(() => {
     if (!desktopAvailable) return;
-    for (const kind of ["chat", "embedding"] as const) {
+    for (const kind of modelKinds) {
       void getLoadedModel(kind).then((path) => setLoadedModels((current) => ({ ...current, [kind]: path }))).catch(() => {});
       void defaultModelInstalled(kind).then((installed) => setInstalledModels((current) => ({ ...current, [kind]: installed }))).catch(() => {});
     }
@@ -226,6 +236,7 @@ export function App() {
   }, [messages, operation, screen, progress]);
 
   function navigate(next: Screen, tab?: SettingsTab) {
+    voice.cancel();
     if (tab) selectSettingsTab(tab);
     if (next === "chat") followReply.current = true;
     setScreen(next);
@@ -347,18 +358,21 @@ export function App() {
     setOperation(`${action}-all`);
     try {
       const results = action === "loading"
-        ? await loadAllModels({ chat: next.chatModelPath, embedding: next.embeddingModelPath })
+        ? await loadAllModels(Object.fromEntries(pending.map(kind => [kind, next[modelPathKey[kind]]])))
         : await unloadAllModels();
-      const current = await Promise.all([
-        getLoadedModel("chat").catch(() => loadedModels.chat),
-        getLoadedModel("embedding").catch(() => loadedModels.embedding),
-      ]);
-      setLoadedModels({ chat: current[0], embedding: current[1] });
-      const failed = (["chat", "embedding"] as const).filter((kind) => results[kind].status === "rejected");
-      if (failed.length) {
-        const errorFor = (kind: ModelKind) => modelError((results[kind] as PromiseRejectedResult).reason);
-        setError(failed.map((kind) => `${modelLabels[kind]}: ${errorFor(kind)}`).join("\n"));
-      }
+      const failures: string[] = [];
+      await Promise.all(modelKinds.map(async (kind) => {
+        const result = results[kind];
+        if (!result) return;
+        if (result.status === "rejected") {
+          failures.push(`${modelLabels[kind]}: ${modelError(result.reason)}`);
+        }
+        const path = result.status === "fulfilled"
+          ? result.value ?? null
+          : await getLoadedModel(kind).catch(() => loadedModels[kind]);
+        setLoadedModels((current) => ({ ...current, [kind]: path }));
+      }));
+      if (failures.length) setError(failures.join("\n"));
     } finally {
       setOperation(null);
     }
@@ -373,10 +387,11 @@ export function App() {
     setInstallProgress({ percent: 0, remainingSeconds: null });
     setInstallingKind(kind);
     try {
-      const path = await installModel(kind, replaceExisting, setInstallProgress);
+      const installedPath = await installModel(kind, replaceExisting, setInstallProgress);
+      const path = kind === "speech" ? defaultSettings[modelPathKey[kind]] : installedPath;
       setInstalledModels((current) => ({ ...current, [kind]: true }));
-      setDraft((current) => ({ ...current, [modelPathKey[kind]]: path }));
       try {
+        setDraft((current) => ({ ...current, [modelPathKey[kind]]: path }));
         setSettings(saveInstalledModelPath(localStorage, kind, path));
         setNotice(replaceExisting ? `${modelLabels[kind]}을 새 파일로 교체했어요.` : `${modelLabels[kind]} 설치가 끝났어요.`);
       } catch {
@@ -456,7 +471,7 @@ export function App() {
             {installing ? <LoaderCircle size={15} className="spin" /> : <Download size={15} />}
             {installing ? `설치 중 ${installProgress.percent}%` : installed ? "다시 설치" : `기본 ${modelLabels[kind]} 설치`}
           </button>
-          <button className="primary" type="button" aria-label={`${modelLabels[kind]} 로드`} disabled={!desktopAvailable || busy || installing || !draft[modelPathKey[kind]].trim()} onClick={() => void changeModel(kind, "loading")}>
+          <button className="primary" type="button" aria-label={`${modelLabels[kind]} 로드`} disabled={!desktopAvailable || busy || installing || !canLoadModel(kind, draft, installedModels)} onClick={() => void changeModel(kind, "loading")}>
             {loading && <LoaderCircle size={15} className="spin" />}{loading ? "로드 중" : "로드"}
           </button>
           <button className="secondary" type="button" aria-label={`${modelLabels[kind]} 언로드`} disabled={!desktopAvailable || busy || installing || !path} onClick={() => void changeModel(kind, "unloading")}>
@@ -510,8 +525,12 @@ export function App() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const content = input.trim();
-    if (!content || !loadedPath || composerLocked) return;
+    if (!dictating) submitText(input);
+  }
+
+  function submitText(text: string) {
+    const content = text.trim();
+    if (!content || !loadedPath || composerLocked || screen !== "chat") return;
     const item = { id: crypto.randomUUID(), text: content, webSearch };
     setInput("");
     if (queueMode) {
@@ -580,7 +599,7 @@ export function App() {
     } catch (failure) {
       setMessages(messages);
       setPaused(true);
-      if (!composer.current?.value) {
+      if (!composer.current?.readOnly && !composer.current?.value) {
         setInput(content);
       } else if (failure !== "REPLY_STOPPED") {
         setQueue(current => [item, ...current]);
@@ -679,11 +698,29 @@ export function App() {
               {error && <p className="error" role="alert">{error}</p>}
               {queue.length > 0 && <ChatQueue items={queue} editing={editing} onEdit={setEditing}
                 onChange={setQueue} onResume={paused && !busy && loadedPath ? () => setPaused(false) : undefined} />}
+              {dictating && <div className="voice-status" role="status">
+                {voice.phase === "listening" ? <>{voice.analyser && <VoiceMeter analyser={voice.analyser} />} 2초간 조용하면 자동으로 보내요</>
+                  : voice.phase === "starting" ? "마이크 준비 중" : "음성 인식 마무리 중"}
+              </div>}
               <div className="composer">
                 <ComposerTools enabled={webSearch} disabled={composerLocked} onToggle={() => setWebSearch(value => !value)} />
-                <textarea ref={composer} aria-label="메시지" placeholder={!loadedPath ? "채팅 모델을 먼저 불러와 주세요" : queueMode ? "다음 메시지를 입력하세요" : "메시지 입력"} value={input} disabled={!loadedPath || composerLocked} onKeyDown={onComposerKeyDown} onChange={(event) => setInput(event.target.value)} rows={1} />
+                <textarea ref={composer} aria-label="메시지" rows={1}
+                  placeholder={!loadedPath ? "채팅 모델을 먼저 불러와 주세요" : queueMode ? "다음 메시지를 입력하세요" : "메시지 입력"}
+                  value={input} readOnly={dictating} disabled={!loadedPath || composerLocked}
+                  onKeyDown={onComposerKeyDown} onChange={event => setInput(event.target.value)} />
                 <div className="composer-actions">
-                  {loadedPath && (!processing || !!input.trim()) && (
+                  {loadedPath && <button type="button" className={dictating ? "mic active" : "mic"}
+                    aria-label={micLabel} title={micLabel} disabled={composerLocked || voice.phase === "finishing"}
+                    onClick={() => {
+                      if (voice.phase === "starting") voice.cancel();
+                      else if (dictating) voice.finish();
+                      else if (!loadedModels.speech) navigate("settings", "models");
+                      else void voice.start(input);
+                    }}>
+                    {voice.phase === "finishing" ? <LoaderCircle size={17} className="spin" />
+                      : dictating ? <Square size={13} fill="currentColor" /> : <Mic size={19} />}
+                  </button>}
+                  {loadedPath && !dictating && (!processing || !!input.trim()) && (
                     <button className={processing ? "send queue-add" : "send"} type="submit"
                       aria-label={queueMode ? "대기열에 추가" : "메시지 보내기"} title={queueMode ? "대기열에 추가" : "메시지 보내기"}
                       disabled={composerLocked || !input.trim()}><ArrowUp size={20} /></button>
@@ -740,10 +777,10 @@ export function App() {
                 </div>
                 <div id="settings-panel-models" role="tabpanel" aria-labelledby="settings-tab-models" hidden={settingsTab !== "models"}>
                   <div className="model-batch-actions">
-                    <button className="primary" type="button" disabled={!desktopAvailable || busy || installingKind !== null || !!loadedModels.chat || !!loadedModels.embedding || !draft.chatModelPath.trim() || !draft.embeddingModelPath.trim()} onClick={() => void changeAllModels("loading")}>
+                    <button className="primary" type="button" disabled={!desktopAvailable || busy || installingKind !== null || pending.length === 0} onClick={() => void changeAllModels("loading")}>
                       {operation === "loading-all" && <LoaderCircle size={15} className="spin" />}{operation === "loading-all" ? "모두 로드 중" : "모두 로드"}
                     </button>
-                    <button className="secondary" type="button" disabled={!desktopAvailable || busy || installingKind !== null || (!loadedModels.chat && !loadedModels.embedding)} onClick={() => void changeAllModels("unloading")}>
+                    <button className="secondary" type="button" disabled={!desktopAvailable || busy || installingKind !== null || !modelKinds.some(kind => loadedModels[kind])} onClick={() => void changeAllModels("unloading")}>
                       {operation === "unloading-all" && <LoaderCircle size={15} className="spin" />}{operation === "unloading-all" ? "모두 언로드 중" : "모두 언로드"}
                     </button>
                   </div>
@@ -757,6 +794,11 @@ export function App() {
                     <input className="path" id="embedding-path" spellCheck={false} placeholder="ONNX 파일 또는 모델 폴더 경로" value={draft.embeddingModelPath} disabled={busy || installingKind === "embedding"} onChange={(event) => updateDraft("embeddingModelPath", event.target.value)} />
                     {!loadedModels.embedding && <p className="field-help">채팅방을 넘어 저장된 기억을 검색하려면 기본 임베딩 모델을 로드해 주세요.</p>}
                     {modelActions("embedding")}
+                  </div>
+                  <div className="settings-group">
+                    <label htmlFor="speech-path">음성 인식 모델 경로</label>
+                    <input className="path" id="speech-path" spellCheck={false} placeholder="MLX Whisper 모델 폴더 경로" value={draft.speechModelPath} disabled={busy || installingKind === "speech"} onChange={(event) => updateDraft("speechModelPath", event.target.value)} />
+                    {modelActions("speech")}
                     {!desktopAvailable && <p className="field-help">모델 설치와 채팅은 데스크톱 앱에서 사용할 수 있습니다.</p>}
                   </div>
                 </div>

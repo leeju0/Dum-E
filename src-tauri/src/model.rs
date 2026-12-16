@@ -60,6 +60,7 @@ fn visible_reply_deltas(mut emit: impl FnMut(&str)) -> impl FnMut(&str) {
 pub struct ModelState {
     chat: ModelSlot,
     embedding: ModelSlot,
+    speech: ModelSlot,
     active_reply: Mutex<Option<(String, tempfile::TempPath)>>,
 }
 
@@ -114,13 +115,17 @@ struct ModelSlot {
 pub enum ModelKind {
     Chat,
     Embedding,
+    Speech,
 }
 
 impl ModelKind {
+    const ALL: [Self; 3] = [Self::Chat, Self::Embedding, Self::Speech];
+
     fn mode(self) -> &'static str {
         match self {
             Self::Chat => "chat",
             Self::Embedding => "embedding",
+            Self::Speech => "speech",
         }
     }
 }
@@ -130,15 +135,16 @@ impl ModelState {
         match kind {
             ModelKind::Chat => &self.chat,
             ModelKind::Embedding => &self.embedding,
+            ModelKind::Speech => &self.speech,
         }
     }
 
-    pub fn process_ids(&self) -> [u32; 2] {
-        [self.chat.pid.load(Ordering::Relaxed), self.embedding.pid.load(Ordering::Relaxed)]
+    pub fn process_ids(&self) -> [u32; 3] {
+        ModelKind::ALL.map(|kind| self.slot(kind).pid.load(Ordering::Relaxed))
     }
 
     pub fn shutdown(&self) {
-        for kind in [ModelKind::Chat, ModelKind::Embedding] {
+        for kind in ModelKind::ALL {
             if let Ok(mut slot) = self.slot(kind).worker.lock() {
                 slot.take();
             }
@@ -252,6 +258,19 @@ where
 }
 
 #[tauri::command]
+pub async fn transcribe(app: AppHandle, pcm: String) -> Result<String, String> {
+    // At most 30 seconds of base64 mono PCM16 at 16 kHz.
+    if pcm.is_empty() || pcm.len() > 1_280_000 {
+        return Err("INVALID_AUDIO".into());
+    }
+    with_worker(app, ModelKind::Speech, move |slot, _| {
+        let worker = slot.as_mut().ok_or("SPEECH_NOT_LOADED")?;
+        worker.request(json!({ "command": "transcribe", "pcm": pcm }))
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn model_status(app: AppHandle, kind: ModelKind) -> Result<Option<String>, String> {
     with_worker(app, kind, |slot, _| Ok(slot.as_ref().map(|worker| worker.path.clone()))).await
 }
@@ -266,6 +285,7 @@ pub async fn load_model(app: AppHandle, kind: ModelKind, path: String) -> Result
             return Err(match kind {
                 ModelKind::Chat => "INVALID_MODEL_PATH",
                 ModelKind::Embedding => "INVALID_EMBEDDING_PATH",
+                ModelKind::Speech => "INVALID_SPEECH_PATH",
             }.to_owned());
         }
         // Release the current model before loading another to cap memory usage.

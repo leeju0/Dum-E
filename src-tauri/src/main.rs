@@ -41,6 +41,7 @@ fn main() {
                 chat_history::rename_chat,
                 chat_history::delete_chat,
                 model::model_status,
+                model::transcribe,
                 model::load_model,
                 model::unload_model,
                 model::send_message,

@@ -1,4 +1,4 @@
-"""JSON-line entry point for the chat and embedding worker processes."""
+"""JSON-line entry point for the model worker processes."""
 
 import json
 import os
@@ -14,6 +14,7 @@ from backend import chat, profile, summary, web
 from backend.common import WorkerError
 from backend.embedding import EmbeddingWorker
 from backend.runtime import ModelRuntime
+from backend.speech import SpeechWorker
 
 
 class ChatWorker(ModelRuntime):
@@ -42,7 +43,8 @@ def run():
     # Preserve the JSON output channel even if a native library writes to stdout.
     with os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8") as protocol:
         os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-        worker = EmbeddingWorker() if sys.argv[1:] == ["embedding"] else ChatWorker()
+        mode = sys.argv[1] if len(sys.argv) > 1 else "chat"
+        worker = {"chat": ChatWorker, "embedding": EmbeddingWorker, "speech": SpeechWorker}[mode]()
 
         def send(message):
             print(json.dumps(message, ensure_ascii=False), file=protocol, flush=True)
@@ -55,6 +57,8 @@ def run():
                 match request.get("command"):
                     case "load":
                         result = worker.load(request.get("path"))
+                    case "transcribe" if isinstance(worker, SpeechWorker):
+                        result = worker.transcribe(request.get("pcm"))
                     case "chat" if isinstance(worker, ChatWorker):
                         result = worker.chat(
                             request.get("messages"), request.get("assistantName"),
